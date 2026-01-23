@@ -1,0 +1,61 @@
+#!/bin/sh
+
+NAME="mobileraker_companion"
+
+PYTHON="/home/lava/mobileraker-env/bin/python3"
+DAEMON="/home/lava/mobileraker_companion/mobileraker.py"
+LOGFILE="/var/log/mobileraker_companion.log"
+
+PIDFILE="/var/run/$NAME.pid"
+USER="lava"
+
+start() {
+    printf "Starting $NAME: "
+
+    if [ -f "$PIDFILE" ] && kill -0 "$(cat "$PIDFILE")" 2>/dev/null; then
+        echo "already running"
+        return 1
+    fi
+
+    # setup log file ownership for lava user, since root owns directory
+    touch /var/log/mobileraker_companion.log || true
+    chown lava:lava /var/log/mobileraker_companion.log || true
+    chmod 0644 /var/log/mobileraker_companion.log || true
+
+    start-stop-daemon -S -b -m \
+        -p "$PIDFILE" \
+        -c "$USER" \
+        -x "$PYTHON" -- "$DAEMON" --logfile $LOGFILE
+
+    echo "OK"
+}
+
+stop() {
+    printf "Stopping $NAME: "
+
+    if [ -f "$PIDFILE" ]; then
+        start-stop-daemon -K -p "$PIDFILE" -s TERM
+        rm -f "$PIDFILE"
+        echo "OK"
+    else
+        echo "not running"
+    fi
+}
+
+restart() {
+    stop
+    sleep 1
+    start
+}
+
+case "$1" in
+    start) start ;;
+    stop) stop ;;
+    restart|reload) restart ;;
+    *)
+        echo "Usage: $0 {start|stop|restart}"
+        exit 1
+        ;;
+esac
+
+exit $?
